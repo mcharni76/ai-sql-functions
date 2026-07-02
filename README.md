@@ -1,223 +1,160 @@
-# AI SQL Functions as APIs
+# Snowflake AI SQL Functions Workshop
 
-**Expose Snowflake Cortex AI SQL Functions as REST APIs for third-party consumption.**
+**From zero to production REST API in one afternoon.**
 
-Companion code for the Medium article: *"Snowflake AI SQL Functions: Why They Exist, and How to Expose Them as APIs"*
+A hands-on workshop that teaches all 14 Snowflake Cortex AI SQL functions, demonstrates their value versus traditional approaches, and culminates in exposing them as APIs for third-party consumption.
 
-## What This Does
-
-Deploys a complete AI services layer in your Snowflake account with:
-- 14 Cortex AI functions wrapped as reusable SQL functions
-- 5 API procedures callable via Snowflake SQL API (Pattern 1+3)
-- A FastAPI container deployable to SPCS (Pattern 2)
-- Proper RBAC with least-privilege roles
-- Audit logging for all API calls
-- One-command setup and teardown
-
-## Documentation (Wiki)
-
-| Page | Description |
-|------|-------------|
-| [Deployment Guide](docs/01-deployment-guide.md) | Step-by-step setup for all 3 patterns |
-| [RBAC Model](docs/02-rbac-model.md) | Role hierarchy, grants, security architecture |
-| [Function Reference](docs/03-function-reference.md) | All 14 AI functions with syntax |
-| [API Reference](docs/04-api-reference.md) | Procedure specs + REST endpoints |
-| [Troubleshooting](docs/05-troubleshooting.md) | Common errors and fixes |
-| [Cost & Monitoring](docs/06-cost-monitoring.md) | Token pricing, alerts, optimization |
-
-## Architecture
+## Workshop Flow
 
 ```
-                    ACCOUNTADMIN
-                         |
-                    SYSADMIN
-                         |
-                 AI_SERVICES_ADMIN ←── deploys, manages
-                    /          \
-         AI_SERVICES_API    AI_SERVICES_CONSUMER ←── external callers
-                |
-        SNOWFLAKE.CORTEX_USER
+Lab 00: Setup          → RBAC + database + sample data (10 min)
+Lab 01: Text           → AI_COMPLETE, AI_CLASSIFY, AI_FILTER, AI_SENTIMENT, AI_REDACT (30 min)
+Lab 02: Documents      → AI_EXTRACT, AI_PARSE_DOCUMENT, AI_TRANSCRIBE, AI_TRANSLATE (25 min)
+Lab 03: Search         → AI_EMBED, AI_SIMILARITY, SUMMARIZE, AI_AGG, AI_SUMMARIZE_AGG (25 min)
+Lab 04: Value          → Convenience functions, pipelines, governance, cost tracking (25 min)
+Lab 05: APIs           → Stored procedures + SQL API + RBAC boundary (25 min)
+Lab 06: SPCS Capstone  → FastAPI container + REST endpoints + service functions (30 min)
+                                                                          ─────────
+                                                                    Total: ~2.5 hours
 ```
-
-| Role | Can Do | Cannot Do |
-|------|--------|-----------|
-| `AI_SERVICES_ADMIN` | Deploy, alter, monitor | N/A (full control) |
-| `AI_SERVICES_API` | Execute AI functions | DDL, drop objects |
-| `AI_SERVICES_CONSUMER` | Call procedures only | Direct AI function access |
 
 ## Quick Start
 
-### Prerequisites
-
-- Snowflake account (any edition with Cortex access)
-- [Snow CLI](https://docs.snowflake.com/en/developer-guide/snowflake-cli) installed
-- A connection with ACCOUNTADMIN role
-
-### Deploy (2 minutes)
-
 ```bash
-# Clone
 git clone https://github.com/mcharni76/ai-sql-functions.git
 cd ai-sql-functions
 
-# Deploy (SQL API patterns only)
-./scripts/deploy.sh my-admin-connection
+# Run setup (requires ACCOUNTADMIN)
+snow sql -f sql/00_setup.sql -c your-connection
 
-# Deploy with SPCS container (requires Docker)
-./scripts/deploy.sh my-admin-connection --spcs
+# Then run labs 01-06 in order in Snowsight or your SQL editor
 ```
 
-### Test
+## Prerequisites
 
-```bash
-# Pattern 3: Stored Procedure via Snow CLI
-snow sql -q "CALL AI_SERVICES.PUBLIC.ANALYZE_TEXT('The product broke after one day')" -c my-conn
+| Requirement | Why |
+|-------------|-----|
+| Snowflake account | Any edition with Cortex AI access |
+| [Snow CLI](https://docs.snowflake.com/en/developer-guide/snowflake-cli) | Run setup/teardown scripts |
+| ACCOUNTADMIN role | Initial setup (roles, grants, cross-region) |
+| Docker | Only for Lab 06 (SPCS deployment) |
 
-# Pattern 1: Direct SQL via SQL API (curl)
-curl -X POST "https://YOUR_ACCOUNT.snowflakecomputing.com/api/v2/statements/" \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "statement": "CALL AI_SERVICES.PUBLIC.CLASSIFY(?, ?)",
-    "bindings": {
-      "1": {"type": "TEXT", "value": "I need help with billing"},
-      "2": {"type": "ARRAY", "value": "[\"billing\",\"technical\",\"general\"]"}
-    },
-    "warehouse": "AI_SERVICES_WH",
-    "database": "AI_SERVICES",
-    "schema": "PUBLIC"
-  }'
+## What You'll Build
+
+By the end of this workshop, you will have:
+
+1. **Mastered 14 AI functions** — text, documents, audio, embeddings, aggregation
+2. **Production enrichment pipeline** — translate → classify → score → redact → store
+3. **Governance layer** — safe views, audit logs, PII redaction, cost tracking
+4. **REST API** — callable from any mobile app, partner system, or HTTP client
+5. **RBAC security model** — consumers call procedures, never raw AI functions
+
+## RBAC Model
+
+```
+         AI_LAB_ADMIN ←── You (workshop participant)
+            /      \
+  CORTEX_USER    AI_LAB_CONSUMER ←── API callers (procedures only)
 ```
 
-### Teardown
-
-```bash
-snow sql -f sql/99_teardown.sql -c my-admin-connection
-```
+| Role | Access |
+|------|--------|
+| `AI_LAB_ADMIN` | Full control: AI functions + DDL + monitoring |
+| `AI_LAB_CONSUMER` | Procedures ONLY (no direct AI access, no tables) |
 
 ## Project Structure
 
 ```
 ai-sql-functions/
-├── sql/
-│   ├── 00_setup.sql           # RBAC + database + warehouse + compute pool
-│   ├── 01_api_objects.sql     # Functions, procedures, monitoring views
-│   └── 99_teardown.sql        # Clean removal of everything
-├── spcs/
-│   ├── app.py                 # FastAPI application (Pattern 2)
-│   ├── Dockerfile             # Container definition
-│   └── requirements.txt       # Python dependencies
+├── sql/                           # RUN THESE IN ORDER
+│   ├── 00_setup.sql               # RBAC + database + sample data
+│   ├── 01_text_intelligence.sql   # AI_COMPLETE, CLASSIFY, FILTER, SENTIMENT, REDACT
+│   ├── 02_document_intelligence.sql # AI_EXTRACT, PARSE_DOCUMENT, TRANSCRIBE, TRANSLATE
+│   ├── 03_embeddings_search.sql   # AI_EMBED, SIMILARITY, SUMMARIZE, AGG, SUMMARIZE_AGG
+│   ├── 04_value_patterns.sql      # Convenience funcs, pipelines, governance, cost
+│   ├── 05_api_exposure.sql        # Stored procedures + SQL API + RBAC boundary
+│   ├── 06_spcs_capstone.sql       # SPCS container deployment (final lab)
+│   └── 99_teardown.sql            # Clean removal
+├── spcs/                          # FastAPI container (for Lab 06)
+│   ├── app.py                     # 6 REST endpoints
+│   ├── Dockerfile
+│   └── requirements.txt
+├── data/                          # Sample data (bilingual support tickets)
+│   └── support_tickets.csv
 ├── scripts/
-│   └── deploy.sh             # One-command deployment automation
-├── docs/                      # Wiki documentation
-│   ├── 00-index.md           # Wiki home page
-│   ├── 01-deployment-guide.md # Step-by-step for all patterns
-│   ├── 02-rbac-model.md      # Security architecture
-│   ├── 03-function-reference.md # All 14 AI functions
-│   ├── 04-api-reference.md   # Procedure + REST specs
-│   ├── 05-troubleshooting.md # Common errors + fixes
-│   └── 06-cost-monitoring.md # Pricing, alerts, optimization
-├── article-ai-sql-functions-as-apis.md  # Full Medium article
-├── diagram-prompts.md         # Gemini image generation prompts
-├── linkedin-post.md           # Companion LinkedIn post
-└── README.md                  # This file
+│   └── deploy.sh                  # Automated setup + SPCS deployment
+├── docs/                          # Reference wiki
+│   ├── 01-deployment-guide.md
+│   ├── 02-rbac-model.md
+│   ├── 03-function-reference.md
+│   ├── 04-api-reference.md
+│   ├── 05-troubleshooting.md
+│   └── 06-cost-monitoring.md
+├── content/                       # Article + LinkedIn (supplementary)
+│   ├── article-ai-sql-functions-as-apis.md
+│   ├── diagram-prompts.md
+│   └── linkedin-post.md
+└── README.md
 ```
 
-## API Reference
+## The 14 Functions
 
-### Procedures (Pattern 1+3: SQL API)
+| # | Function | Lab | What It Replaces |
+|---|----------|-----|------------------|
+| 1 | AI_COMPLETE | 01 | OpenAI/Anthropic SDK |
+| 2 | AI_CLASSIFY | 01 | scikit-learn classifiers |
+| 3 | AI_FILTER | 01 | Custom NLP filtering |
+| 4 | AI_SENTIMENT | 01 | VADER/TextBlob |
+| 5 | AI_REDACT | 01 | Presidio/spaCy PII |
+| 6 | AI_EXTRACT | 02 | RegEx + NER libraries |
+| 7 | AI_PARSE_DOCUMENT | 02 | Tesseract OCR |
+| 8 | AI_TRANSCRIBE | 02 | Whisper pipeline |
+| 9 | AI_TRANSLATE | 02 | Google Translate API |
+| 10 | AI_EMBED | 03 | sentence-transformers |
+| 11 | AI_SIMILARITY | 03 | Cosine similarity + FAISS |
+| 12 | SUMMARIZE | 03 | BART/T5 models |
+| 13 | AI_AGG | 03 | MapReduce summarization |
+| 14 | AI_SUMMARIZE_AGG | 03 | Custom chunking pipelines |
 
-| Procedure | Parameters | Returns |
-|-----------|-----------|---------|
-| `ANALYZE_TEXT` | text, [categories], [aspects] | sentiment + category + redacted + summary |
-| `CLASSIFY` | text, [categories] | label |
-| `REDACT` | text | redacted text |
-| `TRANSLATE` | text, [target_lang], [source_lang] | translated text |
-| `COMPARE_TEXTS` | text1, text2 | similarity score (0-1) |
+## API Endpoints (After Lab 05+06)
 
-### REST Endpoints (Pattern 2: SPCS)
+### SQL API (Pattern 1 — any HTTP client)
 
-| Method | Endpoint | Body | Returns |
-|--------|----------|------|---------|
-| POST | `/v1/analyze` | `{text, categories?, aspects?}` | Full analysis object |
-| POST | `/v1/classify` | `{text, categories}` | `{label}` |
-| POST | `/v1/redact` | `{text}` | `{redacted}` |
-| POST | `/v1/translate` | `{text, target_language, source_language?}` | `{translated}` |
-| POST | `/v1/similarity` | `{text1, text2}` | `{similarity}` |
-| POST | `/v1/embed` | `{text}` | `{vector}` |
-| GET | `/health` | - | `{status: "healthy"}` |
-
-## RBAC Model
-
-The deployment creates three roles following least-privilege principles:
-
-### AI_SERVICES_ADMIN
-- Full DDL on AI_SERVICES database
-- Deploy and manage SPCS services
-- View monitoring/audit data
-- Inherits API + CONSUMER capabilities
-
-### AI_SERVICES_API
-- Execute all AI functions (via SNOWFLAKE.CORTEX_USER)
-- Read/write to internal tables
-- Used as the SPCS service identity
-- No DDL privileges
-
-### AI_SERVICES_CONSUMER
-- CALL procedures only (not direct AI functions)
-- No direct table/view access
-- Designed for: SQL API callers, external integrations, partner systems
-- Cannot bypass procedure-level input validation
-
-### Why This Matters
-
-```
-CONSUMER calls ANALYZE_TEXT('text') 
-  → Procedure validates input (length, null checks)
-  → Procedure calls AI_CLASSIFY, AI_SENTIMENT, AI_REDACT (as OWNER)
-  → Result logged to INTERNAL.API_CALL_LOG
-  → Structured response returned
-
-CONSUMER cannot:
-  → Call AI_CLASSIFY directly
-  → Access raw tables
-  → Bypass validation
-  → Avoid audit logging
+```bash
+curl -X POST "https://YOUR_ACCOUNT.snowflakecomputing.com/api/v2/statements/" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"statement": "CALL AI_FUNCTIONS_LAB.LAB.ANALYZE_TEXT(?)",
+       "bindings": {"1": {"type":"TEXT","value":"Your text here"}},
+       "warehouse": "AI_LAB_WH", "role": "AI_LAB_CONSUMER"}'
 ```
 
-## Cost Monitoring
+### SPCS REST API (Pattern 2 — production-grade)
 
-```sql
--- Built-in usage view
-SELECT * FROM AI_SERVICES.PUBLIC.V_API_USAGE ORDER BY hour DESC LIMIT 20;
-
--- Per-user breakdown
-SELECT * FROM AI_SERVICES.PUBLIC.V_API_USERS ORDER BY total_calls DESC;
-
--- Cortex token costs (account-level)
-SELECT 
-    DATE_TRUNC('day', START_TIME) AS day,
-    FUNCTION_NAME,
-    SUM(TOKEN_CREDITS) AS credits
-FROM SNOWFLAKE.ACCOUNT_USAGE.CORTEX_FUNCTIONS_USAGE_HISTORY
-WHERE START_TIME > DATEADD(day, -7, CURRENT_TIMESTAMP())
-GROUP BY 1, 2
-ORDER BY credits DESC;
+```bash
+curl -X POST "https://<spcs-endpoint>/v1/analyze" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Your text here", "categories": ["billing","technical"]}'
 ```
 
-## Security Considerations
+## Teardown
 
-- All AI functions run inside Snowflake (zero data egress)
-- RBAC policies apply to AI function inputs/outputs
-- Row Access Policies + Masking Policies are enforced
-- Procedures use `EXECUTE AS OWNER` (callers don't need direct AI access)
-- Audit log captures every call with user, role, IP, and latency
-- SPCS container reads OAuth token from service identity (no stored credentials)
+```bash
+snow sql -f sql/99_teardown.sql -c your-connection
+```
+
+## Automated Deployment
+
+For teams that want to skip the step-by-step and deploy everything at once:
+
+```bash
+./scripts/deploy.sh your-admin-connection        # SQL API only
+./scripts/deploy.sh your-admin-connection --spcs  # + SPCS container
+```
 
 ## License
 
-MIT. Use freely.
+MIT
 
 ---
 
-**Built with Snowflake Cortex AI | Article by [Marawen Charni](https://linkedin.com/in/mcharni)**
+**Built with Snowflake Cortex AI | Workshop by [Marawen Charni](https://linkedin.com/in/mcharni)**

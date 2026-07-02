@@ -1,38 +1,29 @@
 /*
 ================================================================================
-99_TEARDOWN.SQL — Clean removal of all AI Services objects
+99_TEARDOWN.SQL — Remove all workshop objects
 ================================================================================
 Run as: ACCOUNTADMIN
-Connection: snow sql -f sql/99_teardown.sql -c <your-admin-connection>
+Connection: snow sql -f sql/99_teardown.sql -c <your-connection>
 
-WARNING: This drops ALL objects created by 00_setup.sql and 01_api_objects.sql.
-         This is irreversible.
+WARNING: Drops everything created during the workshop. Irreversible.
 ================================================================================
 */
 
 USE ROLE ACCOUNTADMIN;
 
--- Drop service (if SPCS was deployed)
-DROP SERVICE IF EXISTS AI_SERVICES.INTERNAL.AI_API_SERVICE;
+-- Drop SPCS objects
+DROP SERVICE IF EXISTS AI_FUNCTIONS_LAB.SPCS.AI_API_SERVICE;
+DROP COMPUTE POOL IF EXISTS AI_API_POOL;
 
--- Drop compute pool
-DROP COMPUTE POOL IF EXISTS AI_SERVICES_POOL;
-
--- Drop database (cascades all schemas, tables, functions, procedures)
-DROP DATABASE IF EXISTS AI_SERVICES;
+-- Drop database (cascades all schemas, tables, functions, procedures, views)
+DROP DATABASE IF EXISTS AI_FUNCTIONS_LAB;
 
 -- Drop warehouse
-DROP WAREHOUSE IF EXISTS AI_SERVICES_WH;
+DROP WAREHOUSE IF EXISTS AI_LAB_WH;
 
--- Drop roles (must revoke from SYSADMIN first)
+-- Drop roles
 USE ROLE SECURITYADMIN;
-REVOKE ROLE AI_SERVICES_ADMIN FROM ROLE SYSADMIN;
-DROP ROLE IF EXISTS AI_SERVICES_CONSUMER;
-DROP ROLE IF EXISTS AI_SERVICES_API;
-DROP ROLE IF EXISTS AI_SERVICES_ADMIN;
+DROP ROLE IF EXISTS AI_LAB_CONSUMER;
+DROP ROLE IF EXISTS AI_LAB_ADMIN;
 
--- Reset cross-region (optional, comment out if you want to keep it)
--- USE ROLE ACCOUNTADMIN;
--- ALTER ACCOUNT UNSET CORTEX_ENABLED_CROSS_REGION;
-
-SELECT 'TEARDOWN COMPLETE — All AI_SERVICES objects removed.' AS status;
+SELECT '✓ TEARDOWN COMPLETE — All workshop objects removed.' AS status;
